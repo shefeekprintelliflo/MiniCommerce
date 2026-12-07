@@ -5,6 +5,9 @@ public record CheckoutRequest(string? PaymentMethod);
 
 public record OrderLineResponse(Guid ProductId, string ProductName, decimal UnitPrice, int Quantity);
 
+// One purchased line, flattened from its order. Returned by GET /api/orders/items.
+public record PurchasedItemResponse(Guid OrderId, DateTime PurchasedAtUtc, Guid ProductId, string ProductName, decimal UnitPrice, int Quantity);
+
 public record OrderResponse(Guid Id, string Status, decimal Total, string? PaymentMethod, string? FailureReason, DateTime CreatedAtUtc, IReadOnlyList<OrderLineResponse> Lines)
 {
     public static OrderResponse From(Order order) =>

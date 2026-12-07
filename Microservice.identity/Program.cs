@@ -2,6 +2,8 @@ using System.Text;
 using Azure.Identity;
 using Microservice.identity.Data;
 using Microservice.identity.Endpoints;
+using Microservice.identity.Errors;
+using Microservice.identity.Middleware;
 using Microservice.identity.Models;
 using Microservice.identity.Options;
 using Microservice.identity.Repositories;
@@ -17,11 +19,11 @@ var builder = WebApplication.CreateBuilder(args);
 // Loads secrets (such as ConnectionStrings--IdentityDb and Jwt--SigningKey) from Azure Key Vault when KeyVault:Uri is set.
 // Locally, DefaultAzureCredential uses your Azure CLI or Visual Studio login.
 // In Azure, it uses the app's managed identity. Leave KeyVault:Uri empty to skip Key Vault.
-var keyVaultUri = builder.Configuration["KeyVault:Uri"];
-if (!string.IsNullOrWhiteSpace(keyVaultUri))
-{
-    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
-}
+//var keyVaultUri = builder.Configuration["KeyVault:Uri"];
+//if (!string.IsNullOrWhiteSpace(keyVaultUri))
+//{
+//    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
+//}
 
 builder.Services.AddDbContext<IdentityDb>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("IdentityDb")
@@ -81,7 +83,15 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddHealthChecks().AddDbContextCheck<IdentityDb>("sql");
 
+// Global error handling. GlobalExceptionHandler is the framework hook; the middleware is the outer safety net.
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 app.UseAuthentication();
 app.UseAuthorization();

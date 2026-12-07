@@ -50,20 +50,57 @@ public static class OrderEndpoints
             return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order));
         });
 
+        // SelectMany flattens each order's lines into one list of purchased items, instead of one entry per order.
+        group.MapGet("/items", async (ClaimsPrincipal user, OrdersDb db, CancellationToken cancellationToken) =>
+        {
+            var userId = CurrentUser.Id(user);
+
+            var items = await db.Orders.AsNoTracking()
+                .Where(o => o.UserId == userId && o.Status == OrderStatus.Placed)
+                .OrderByDescending(o => o.CreatedAtUtc)
+                .SelectMany(o => o.Lines, (o, l) => new PurchasedItemResponse(
+                    o.Id, o.CreatedAtUtc, l.ProductId, l.ProductName, l.UnitPrice, l.Quantity))
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(items);
+        });
+
         group.MapGet("/", async (ClaimsPrincipal user, OrdersDb db, CancellationToken cancellationToken) =>
         {
             var userId = CurrentUser.Id(user);
-            var orders = await db.Orders.AsNoTracking()
-                .Include(o => o.Lines)
+
+            // Select projects only the columns the response needs. Nothing is tracked, and no full Order entity is built.
+            var rows = await db.Orders.AsNoTracking()
                 .Where(o => o.UserId == userId)
                 .OrderByDescending(o => o.CreatedAtUtc)
+                .Select(o => new OrderListRow(
+                    o.Id,
+                    o.Status,
+                    o.Total,
+                    o.PaymentMethod,
+                    o.FailureReason,
+                    o.CreatedAtUtc,
+                    // Nested Select: each order's lines are projected in the same query. No Include is needed.
+                    o.Lines.Select(l => new OrderLineResponse(l.ProductId, l.ProductName, l.UnitPrice, l.Quantity)).ToList()))
                 .ToListAsync(cancellationToken);
 
-            return Results.Ok(orders.Select(OrderResponse.From));
+            // Enum-to-string happens in memory, after the query, because the translator cannot always convert it.
+            return Results.Ok(rows.Select(r => new OrderResponse(
+                r.Id, r.Status.ToString(), r.Total, r.PaymentMethod, r.FailureReason, r.CreatedAtUtc, r.Lines)));
         });
 
         return app;
     }
+
+    // Shape returned by the list query. Status stays an enum until the response is built.
+    private sealed record OrderListRow(
+        Guid Id,
+        OrderStatus Status,
+        decimal Total,
+        string? PaymentMethod,
+        string? FailureReason,
+        DateTime CreatedAtUtc,
+        List<OrderLineResponse> Lines);
 }
 
 public static class CurrentUser
