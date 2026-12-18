@@ -7,9 +7,9 @@ public static class ReservationEndpoints
 {
     public static IEndpointRouteBuilder MapReservationEndpoints(this IEndpointRouteBuilder app)
     {
-        // Called by Microservice.Orders during checkout, with the shopper's own token forwarded.
+        // Called by Microservice.Orders during checkout using its own service token (client credentials), not the shopper's.
         var group = app.MapGroup("/api/products/reservations")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthPolicies.ReserveStock);
 
         group.MapPost("/", async Task<IResult> (CreateReservationRequest request, StockReservationService stock, CancellationToken cancellationToken) =>
         {

@@ -52,6 +52,10 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(AuthPolicies.AdminOnly, policy => policy.RequireRole(AppRoles.Admin));
+
+    // Shopper tokens have no "scope" claim, so only a service token granted this scope passes.
+    options.AddPolicy(AuthPolicies.ReserveStock, policy => policy
+        .RequireClaim("scope", AppScopes.ProductsReserve));
 });
 
 builder.Services.AddHealthChecks().AddDbContextCheck<ProductsDb>("sql");

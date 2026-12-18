@@ -29,6 +29,8 @@ services:
       Jwt__Audience: commerce-api
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
       Roles__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      # Client credentials: Orders' client id and secret. The secret must match the one Orders sends.
+      ServiceClients__orders__Secret: ${ORDERS_CLIENT_SECRET:?Set ORDERS_CLIENT_SECRET in .env}
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -64,9 +66,14 @@ services:
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
       Services__Cart: http://cart:8080
       Services__Products: http://products:8080
+      Services__Identity: http://identity:8080
+      ServiceAuth__ClientId: orders
+      ServiceAuth__ClientSecret: ${ORDERS_CLIENT_SECRET:?Set ORDERS_CLIENT_SECRET in .env}
     depends_on:
       sqlserver:
         condition: service_healthy
+      identity:
+        condition: service_started
       cart:
         condition: service_started
       products:

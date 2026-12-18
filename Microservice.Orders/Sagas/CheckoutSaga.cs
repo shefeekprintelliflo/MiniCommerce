@@ -81,7 +81,7 @@ public class CheckoutSaga(
         ReservationResult reservation;
         try
         {
-            reservation = await products.ReserveAsync(order.Id, items, authorization, cancellationToken);
+            reservation = await products.ReserveAsync(order.Id, items, cancellationToken);
         }
         catch (StockUnavailableException ex)
         {
@@ -95,7 +95,7 @@ public class CheckoutSaga(
             // Products may have saved the hold before the call failed, so release it to be safe.
             logger.LogError(ex, "Stock reservation for order {OrderId} failed. Releasing.", order.Id);
             await RefundAsync(payment, order, cancellationToken);
-            await CancelAsync(order, "Checkout could not reserve stock. Please try again.", cancellationToken, releaseStock: true, authorization);
+            await CancelAsync(order, "Checkout could not reserve stock. Please try again.", cancellationToken, releaseStock: true);
             return new CheckoutResult(false, OrderResponse.From(order), "Checkout could not reserve stock. Please try again.");
         }
 
@@ -105,7 +105,7 @@ public class CheckoutSaga(
             // Prices changed between the cart read and the reservation. The shopper was charged the old amount.
             logger.LogWarning("Order {OrderId} charged {Charged} but reserved at {Reserved}. Refunding.", order.Id, amount, reservedTotal);
             await RefundAsync(payment, order, cancellationToken);
-            await CancelAsync(order, "Prices changed during checkout. Please review your cart and try again.", cancellationToken, releaseStock: true, authorization);
+            await CancelAsync(order, "Prices changed during checkout. Please review your cart and try again.", cancellationToken, releaseStock: true);
             return new CheckoutResult(false, OrderResponse.From(order), "Prices changed during checkout. Please review your cart and try again.");
         }
 
@@ -141,7 +141,7 @@ public class CheckoutSaga(
         {
             logger.LogError(ex, "Saving order {OrderId} failed after stock was reserved. Releasing.", order.Id);
             await RefundAsync(payment, order, cancellationToken);
-            await CancelAsync(order, "Checkout could not save the order. Please try again.", cancellationToken, releaseStock: true, authorization);
+            await CancelAsync(order, "Checkout could not save the order. Please try again.", cancellationToken, releaseStock: true);
             return new CheckoutResult(false, OrderResponse.From(order), "Checkout could not save the order. Please try again.");
         }
 
@@ -172,13 +172,13 @@ public class CheckoutSaga(
 
     private async Task CancelAsync(
         Order order, string reason, CancellationToken cancellationToken,
-        bool releaseStock = false, string? authorization = null)
+        bool releaseStock = false)
     {
-        if (releaseStock && authorization is not null)
+        if (releaseStock)
         {
             try
             {
-                await products.ReleaseAsync(order.Id, authorization, cancellationToken);
+                await products.ReleaseAsync(order.Id, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

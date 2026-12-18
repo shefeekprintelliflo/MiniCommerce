@@ -12,17 +12,17 @@ public record ReservationResult(Guid ReservationId, IReadOnlyList<ReservedLine> 
 // Thrown when Products says the stock is not there. Any other failure is an HttpRequestException.
 public class StockUnavailableException(string message) : Exception(message);
 
-// Calls Microservice.Products. The shopper's bearer token is forwarded, so Products checks the same user.
+// Calls Microservice.Products as Orders itself. The HttpClient's ServiceAuthHandler attaches Orders' service token,
+// so Products sees a service identity with the products.reserve scope, not the shopper.
 public class ProductsClient(HttpClient http)
 {
     public async Task<ReservationResult> ReserveAsync(
-        Guid reservationId, IReadOnlyList<ReservationRequestItem> items, string authorization, CancellationToken cancellationToken)
+        Guid reservationId, IReadOnlyList<ReservationRequestItem> items, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/products/reservations")
         {
             Content = JsonContent.Create(new { reservationId, items })
         };
-        request.Headers.TryAddWithoutValidation("Authorization", authorization);
 
         using var response = await http.SendAsync(request, cancellationToken);
 
@@ -38,10 +38,9 @@ public class ProductsClient(HttpClient http)
     }
 
     // Safe to call more than once. Products ignores a release it has already applied.
-    public async Task ReleaseAsync(Guid reservationId, string authorization, CancellationToken cancellationToken)
+    public async Task ReleaseAsync(Guid reservationId, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/products/reservations/{reservationId}/release");
-        request.Headers.TryAddWithoutValidation("Authorization", authorization);
 
         using var response = await http.SendAsync(request, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NotFound)

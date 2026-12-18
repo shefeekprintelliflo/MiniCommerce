@@ -28,7 +28,19 @@ var productsBaseUrl = builder.Configuration["Services:Products"]
     ?? throw new InvalidOperationException("Missing setting 'Services:Products'.");
 
 builder.Services.AddHttpClient<CartClient>(client => client.BaseAddress = new Uri(cartBaseUrl));
-builder.Services.AddHttpClient<ProductsClient>(client => client.BaseAddress = new Uri(productsBaseUrl));
+
+// Orders calls Products as itself (client credentials). ServiceAuthHandler adds its token, and ServiceTokenProvider gets and caches it from Identity.
+var identityBaseUrl = builder.Configuration["Services:Identity"]
+    ?? throw new InvalidOperationException("Missing setting 'Services:Identity'.");
+builder.Services.AddOptions<ServiceAuthOptions>()
+    .BindConfiguration(ServiceAuthOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddHttpClient("identity", client => client.BaseAddress = new Uri(identityBaseUrl));
+builder.Services.AddSingleton<ServiceTokenProvider>();
+builder.Services.AddTransient<ServiceAuthHandler>();
+builder.Services.AddHttpClient<ProductsClient>(client => client.BaseAddress = new Uri(productsBaseUrl))
+    .AddHttpMessageHandler<ServiceAuthHandler>();
 builder.Services.AddScoped<CheckoutSaga>();
 
 // Observers of OrderPlaced. OrderEvents calls every registered IOrderPlacedObserver. Add a reaction by registering another one here.

@@ -81,6 +81,19 @@ builder.Services.AddAuthorization(options =>
 
 // Scoped because it depends on the scoped refresh-token repository (and therefore on the DbContext).
 builder.Services.AddScoped<TokenService>();
+
+// Services that may use the client credentials grant, from the "ServiceClients" section (keyed by client id).
+// Every client needs a secret, so a missing one stops the app at startup instead of letting an empty secret match.
+var serviceClients = builder.Configuration.GetSection("ServiceClients").Get<Dictionary<string, ServiceClientOptions>>() ?? new();
+foreach (var (clientId, client) in serviceClients)
+{
+    if (string.IsNullOrWhiteSpace(client.Secret))
+    {
+        throw new InvalidOperationException($"Missing secret for service client '{clientId}'.");
+    }
+}
+builder.Services.AddSingleton(serviceClients);
+
 builder.Services.AddHealthChecks().AddDbContextCheck<IdentityDb>("sql");
 
 // Global error handling. GlobalExceptionHandler is the framework hook; the middleware is the outer safety net.
@@ -97,6 +110,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuthEndpoints();
+app.MapTokenEndpoints();
 app.MapAdminEndpoints();
 
 app.MapHealthChecks("/health/ready");
